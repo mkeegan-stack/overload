@@ -1341,6 +1341,7 @@ function mkItem(ex,main,g,p){let [s,a,b,r]=(SCH[g.type]||SCH.general)[main?'m':'
  if(+p.mins<=45){if(s>3)s--;r=Math.max(main?90:60,Math.round(r*.85))}
  if(!ex.r){a=Math.max(a,8);b=Math.max(b,15)}
  if(ex.t){a=30;b=60;r=Math.min(r,60)}
+ if(a>6)r=Math.min(r,120);
  const it={ex:ex.id,s,a,b,r,m:main?1:0};if(main&&ex.r)it.st='straight';return it}
 const itemMin=it=>it.s*(it.r+(EX[it.ex].t?it.b:40))/60+(it.m?3:0);
 const dayMin=d=>Math.round(d.items.reduce((a,it)=>a+itemMin(it),0)+(d.cardio?d.cardio.min:0)+5);
@@ -1549,7 +1550,8 @@ const syncWarn=()=>!DEMO&&NOSYNC?`<section class="card" style="border-color:var(
 const demoBar=()=>DEMO?`<div class="demo"><span>You're looking at demo data. Nothing is saved.</span><button class="btn pri sm" onclick="exitDemo()">Set up mine</button></div>`:'';
 const numU=h=>h.replace(/(<b class="num[^"]*">)([^<]+?)\s(kg|lb|reps|s|min|wk|km|cm|in)(<\/b>)/g,'$1$2<small>$3</small>$4');
 document.addEventListener('focusin',e=>{const t=e.target;if(t&&t.tagName=='INPUT'&&(t.type=='number'||/decimal|numeric/.test(t.inputMode||'')))setTimeout(()=>{try{t.select()}catch(_){}},0)});
-function render(){applyTheme();const app=$('#app'),nav=$('#nav');
+function restFix(){if(!ST||ST.settings.restFix)return;ST.settings.restFix=1;let n=0;[ST.plan,...ST.shelf].forEach(pl=>pl&&pl.days.forEach(d=>d.items.forEach(it=>{if(it.a>6&&it.r>120){it.r=120;n++}})));persist('core')}
+function render(){if(ST&&!DEMO&&!ST.settings.restFix)restFix();applyTheme();const app=$('#app'),nav=$('#nav');
  if(landing()){app.innerHTML=landingHTML();nav.hidden=true;$('#timer').hidden=true;document.body.classList.add('lnd');requestAnimationFrame(()=>{const p=document.querySelector('.pl-p[data-off]');if(p)p.style.strokeDashoffset=p.dataset.off});landQR();return}document.body.classList.remove('lnd');
  if(!ST&&!WIZ)WIZ=newWiz(false);
  document.body.classList.toggle('wk',VIEW=='workout'&&!!ACT&&!WIZ);
@@ -2053,7 +2055,7 @@ function exMenu(i){const it=ACT.items[i],ex=EX[it.ex];
  <button class="btn ghost full" onclick="closeSheet()">Close</button></div>`)}
 function altFor(id,usedIds){const p=ST.profile,pat=EX[id].p,FB={vpull:'hpull',vpush:'hpush',ipush:'hpush',quad:'lunge',ham:'hinge',lunge:'squat'};
  let L=eligible(pat,p).filter(e=>!usedIds.includes(e.id));if(!L.length&&FB[pat])L=eligible(FB[pat],p).filter(e=>!usedIds.includes(e.id));return L[0]||null}
-function fitItem(it,ex){if(ex.t){it.a=30;it.b=60}else if(!ex.r){it.a=Math.max(it.a,8);it.b=Math.max(it.b,15)}}
+function fitItem(it,ex){if(ex.t){it.a=30;it.b=60}else if(!ex.r){it.a=Math.max(it.a,8);it.b=Math.max(it.b,15)}if(it.a>6&&it.r>120)it.r=120}
 function blockEx(id,wi){const p=ST.profile;if(!p.blocked.includes(id))p.blocked.push(id);const n=EX[id].n;let rep=null;
  ST.plan.days.forEach(d=>{for(let i=d.items.length-1;i>=0;i--){const it=d.items[i];if(it.ex!=id)continue;const alt=altFor(id,d.items.map(x=>x.ex));
   if(alt){it.ex=alt.id;fitItem(it,alt);lift(alt.id);rep=alt}else d.items.splice(i,1)}});
