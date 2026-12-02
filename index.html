@@ -1548,6 +1548,7 @@ const syncWarn=()=>!DEMO&&NOSYNC?`<section class="card" style="border-color:var(
  ${ST?`<button class="btn sec full" style="margin-top:12px" onclick="exportData()">Export backup now</button>`:`<button class="btn sec full" style="margin-top:12px" onclick="$('#impFile').click()">Restore a backup</button>`}</section>`:'';
 const demoBar=()=>DEMO?`<div class="demo"><span>You're looking at demo data. Nothing is saved.</span><button class="btn pri sm" onclick="exitDemo()">Set up mine</button></div>`:'';
 const numU=h=>h.replace(/(<b class="num[^"]*">)([^<]+?)\s(kg|lb|reps|s|min|wk|km|cm|in)(<\/b>)/g,'$1$2<small>$3</small>$4');
+document.addEventListener('focusin',e=>{const t=e.target;if(t&&t.tagName=='INPUT'&&(t.type=='number'||/decimal|numeric/.test(t.inputMode||'')))setTimeout(()=>{try{t.select()}catch(_){}},0)});
 function render(){applyTheme();const app=$('#app'),nav=$('#nav');
  if(landing()){app.innerHTML=landingHTML();nav.hidden=true;$('#timer').hidden=true;document.body.classList.add('lnd');requestAnimationFrame(()=>{const p=document.querySelector('.pl-p[data-off]');if(p)p.style.strokeDashoffset=p.dataset.off});landQR();return}document.body.classList.remove('lnd');
  if(!ST&&!WIZ)WIZ=newWiz(false);
@@ -1663,7 +1664,7 @@ function platesEditor(ctx){if(ctx=='p'){if(!ST.profile.plates)ST.profile.plates=
 function warmFor(it,t){const ex=EX[it.ex];if(!ST||ST.settings.warm===false||!it.m||!ex||!ex.r||!(t.w>0)||!['bb','db','kb','cable'].includes(ex.k))return[];
  const W=t.ramp?Math.min(...t.sets.map(x=>x.w).filter(w=>w>0)):t.w,out=[],add=(w,r)=>{w=roundW(w,ex.k);if(w>0&&w<W-.01&&!out.some(x=>Math.abs(x.w-w)<.01))out.push({w,r,done:0})};
  if(ex.k=='bb'){const c=plCfg(),bar=c?plFromU(c,c.bar):(U()=='lb'?45/KL:20);if(W>bar*1.4)out.push({w:bar,r:10,done:0})}
- if(t.ramp)add(W*.65,6);else{add(W*.5,8);add(W*.7,5);if(W>=(U()=='lb'?100/KL:45))add(W*.85,3)}return out.sort((a,b)=>a.w-b.w)}
+ if(t.ramp){if(!out.length)add(W*.6,6)}else add(W*.7,5);return out.sort((a,b)=>a.w-b.w).slice(0,2)}
 function tickW(i,j){audio();const s=ACT.items[i].wu[j];s.done=s.done?0:1;if(s.done)startRest(45,'warm-up');saveAct();render()}
 
 // ---------- deload weeks ----------
