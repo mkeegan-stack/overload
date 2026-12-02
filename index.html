@@ -1551,6 +1551,19 @@ const demoBar=()=>DEMO?`<div class="demo"><span>You're looking at demo data. Not
 const numU=h=>h.replace(/(<b class="num[^"]*">)([^<]+?)\s(kg|lb|reps|s|min|wk|km|cm|in)(<\/b>)/g,'$1$2<small>$3</small>$4');
 document.addEventListener('focusin',e=>{const t=e.target;if(t&&t.tagName=='INPUT'&&(t.type=='number'||/decimal|numeric/.test(t.inputMode||'')))setTimeout(()=>{try{t.select()}catch(_){}},0)});
 function restFix(){if(!ST||ST.settings.restFix)return;ST.settings.restFix=1;let n=0;[ST.plan,...ST.shelf].forEach(pl=>pl&&pl.days.forEach(d=>d.items.forEach(it=>{if(it.a>6&&it.r>120){it.r=120;n++}})));persist('core')}
+// swipe a panel down to close it: from the handle area, or anywhere once it's scrolled to the top
+(function(){let y0=0,x0=0,dy=0,on=false,t0=0,pan=null,dec=false;
+ const skip=t=>t.closest('canvas,input,select,textarea,[type=range],.seg,.chips');
+ document.addEventListener('touchstart',e=>{pan=$('#pan');if($('#sheet').hidden||!pan.contains(e.target)||skip(e.target))return;
+  const top=e.touches[0].clientY-pan.getBoundingClientRect().top;if(pan.scrollTop>0&&top>44)return;
+  on=true;dec=false;dy=0;y0=e.touches[0].clientY;x0=e.touches[0].clientX;t0=Date.now()},{passive:true});
+ document.addEventListener('touchmove',e=>{if(!on)return;const d=e.touches[0].clientY-y0,dx=Math.abs(e.touches[0].clientX-x0);
+  if(!dec){if(Math.abs(d)<6&&dx<6)return;dec=true;if(d<0||dx>Math.abs(d)){on=false;return}}
+  if(pan.scrollTop>0&&(e.touches[0].clientY-pan.getBoundingClientRect().top)>44){on=false;pan.style.transform='';return}
+  dy=Math.max(0,d);e.preventDefault();pan.style.transition='none';pan.style.transform=`translateY(${UI.lock?dy*.25:dy}px)`},{passive:false});
+ document.addEventListener('touchend',()=>{if(!on)return;on=false;const v=dy/Math.max(1,Date.now()-t0);pan.style.transition='transform .22s ease';
+  if(!UI.lock&&(dy>110||(v>.6&&dy>30))){pan.style.transform='translateY(100%)';setTimeout(()=>{closeSheet();pan.style.transform='';pan.style.transition=''},200)}
+  else{pan.style.transform='';setTimeout(()=>pan.style.transition='',230)}})})();
 function render(){if(ST&&!DEMO&&!ST.settings.restFix)restFix();applyTheme();const app=$('#app'),nav=$('#nav');
  if(landing()){app.innerHTML=landingHTML();nav.hidden=true;$('#timer').hidden=true;document.body.classList.add('lnd');requestAnimationFrame(()=>{const p=document.querySelector('.pl-p[data-off]');if(p)p.style.strokeDashoffset=p.dataset.off});landQR();return}document.body.classList.remove('lnd');
  if(!ST&&!WIZ)WIZ=newWiz(false);
