@@ -1825,8 +1825,33 @@ function dlCards(){let h='';const S=ST.settings;
   <button class="btn ghost sm" style="margin-top:8px" onclick="dlEnd()">End deload early</button></section>`;
  else{const why=dlSuggest();if(why)h+=`<section class="card" style="border-color:var(--blue)"><div class="eyebrow" style="color:var(--blue)">Time for a lighter week?</div><p style="margin-top:6px">${why}</p>
   <div class="grid2" style="margin-top:12px"><button class="btn pri" onclick="dlStart()">Start deload week</button><button class="btn sec" onclick="dlSnooze()">Not now</button></div></section>`}
- if(S.dlNow&&!DL()&&!S.dlLast){}
- return h}
+ return h||longCard()}
+
+// ---------- ready for longer sessions ----------
+// Longer isn't better by itself. This only appears when all of these hold: two weeks of finishing nearly everything in time, no signs of
+// struggling to recover, and a muscle that gets less weekly work than your goal calls for. Only exercises for those muscles are added; swaps stay.
+function weekSets(){const v={};ST.plan.days.forEach(d=>d.items.forEach(it=>{const m=musc(it.ex);m.p.forEach(k=>v[k]=(v[k]||0)+it.s);m.s.forEach(k=>v[k]=(v[k]||0)+it.s/2)}));return v}
+const setGoal=()=>allG().some(g=>['muscle','recomp','strength'].includes(g.type))?10:6;
+function coping(L){const felt=L.filter(w=>w.feel),eff=L.flatMap(w=>w.items).filter(i=>i.eff),ids=[...new Set(ST.plan.days.flatMap(d=>d.items.filter(i=>i.m).map(i=>i.ex)))];
+ return felt.filter(w=>['Hard','Brutal'].includes(w.feel)).length<=felt.length/3&&eff.filter(i=>i.eff=='h').length<=eff.length/3&&ids.filter(id=>(ST.lifts[id]?.f||0)>=1).length<2}
+function longerPlan(){const p=ST.profile,now=buildPlan(p,ST.goal),goal=setGoal();
+ for(const m of[45,60,75,90].filter(x=>x>+p.mins)){const pl=buildPlan({...p,mins:m},ST.goal),add=[],v=weekSets(),low=new Set();
+  ST.plan.days.forEach((d,i)=>{const t=pl.days.find(x=>x.n==d.n),o=now.days.find(x=>x.n==d.n);if(!t||!o)return;const left=o.items.map(x=>EX[x.ex].p);
+   t.items.forEach(it=>{const q=EX[it.ex].p,j=left.indexOf(q);if(j>=0){left.splice(j,1);return}if(!d.items.some(x=>x.ex==it.ex)&&d.items.filter(x=>EX[x.ex].p==q).length<t.items.filter(x=>EX[x.ex].p==q).length){const ms=musc(it.ex).p,sh=ms.filter(k=>(v[k]||0)<goal);if(!sh.length)return;sh.forEach(k=>low.add(k));ms.forEach(k=>v[k]=(v[k]||0)+it.s);add.push({i,it:{...it,m:0}})}})});
+  if(add.length)return{m,add,low:[...low],goal}}return null}
+function longSuggest(){const S=ST.settings,t=today();if(DEMO||DL()||!ST.plan.auto||+ST.profile.mins>=90||(S.longSnooze&&t<S.longSnooze))return null;
+ const L=ST.workouts.filter(w=>w.fin!=null&&w.d>=addD(t,-21)&&w.d>(S.minsAt||'')),need=Math.max(4,Math.ceil(ST.plan.days.length*1.3));
+ if(L.length<need||dBet(L[0].d,t)<13||L.filter(w=>w.fin>=.95).length<L.length*.8)return null;
+ const mid=L.map(w=>w.dur).sort((a,b)=>a-b)[L.length>>1];return mid<=+ST.profile.mins*1.05&&coping(L)?longerPlan():null}
+function longCard(){const q=longSuggest();if(!q)return'';return`<section class="card"><div class="eyebrow">Finishing everything</div><h3 style="margin-top:4px">Room for a bit more?</h3>
+ <p class="hint" style="margin-top:6px">You've finished nearly every set for two weeks with no sign of struggling. ${(t=>t[0].toUpperCase()+t.slice(1).toLowerCase())(q.low.map(k=>MNAME[k]).join(' and '))} ${q.low.length>1||/s$/.test(MNAME[q.low[0]])?'get':'gets'} under ${q.goal} sets a week, which is on the low side for your goal. ${q.m} minute sessions would leave room for ${q.add.length} extra exercise${q.add.length==1?'':'s'} across your week.</p>
+ <div class="grid2" style="margin-top:12px"><button class="btn pri" onclick="longSheet()">Have a look</button><button class="btn sec" onclick="longNo()">Not now</button></div></section>`}
+function longSheet(){const q=longSuggest();if(!q)return;openSheet(`<div class="stack"><div><div class="eyebrow">${q.m} minute sessions</div><h2>What gets added</h2></div><p class="mut">Everything already in your plan stays, including exercises you've swapped. Staying as you are is fine too.</p>
+ <div class="list">${q.add.map(({i,it})=>`<div class="li"><div style="min-width:0"><div class="sub">${H(ST.plan.days[i].n)}</div><div class="nm">${EX[it.ex].n}</div><div class="sub">${it.s} sets, ${it.a}–${it.b} ${EX[it.ex].t?'sec':'reps'}</div></div>${wkLbl(calW(it),EX[it.ex])}</div>`).join('')}</div>
+ <button class="btn pri full" onclick="longYes()">Add ${q.add.length==1?'it':'them'} to my plan</button><button class="btn sec full" onclick="longNo();closeSheet()">Not now</button></div>`)}
+function longYes(){if(busy())return;const q=longSuggest();if(!q)return;q.add.forEach(({i,it})=>{const nw=!ST.lifts[it.ex],w=calW(it);ST.plan.days[i].items.push(it);if(nw)lift(it.ex).w=w});
+ ST.profile.mins=q.m;ST.settings.minsAt=today();persist('core');closeSheet();render();toast('Plan extended to '+q.m+' minutes')}
+function longNo(){ST.settings.longSnooze=addD(today(),21);persist('core');render()}
 
 // ---------- weekly muscle balance ----------
 const BAL=['chest','delts','rdelt','lats','upback','traps','biceps','triceps','forearms','abs','obliques','lowback','glutes','quads','hams','calves'];
@@ -2133,7 +2158,7 @@ function tour(st){ST.settings.newsStep=st;persist('core');let h='';if(!TOURM)TOU
   <button class="btn pri full" onclick="tourDone()">Done</button>`;
  const pan=$('#pan'),y=st==1&&!$('#sheet').hidden?pan.scrollTop:0;openSheet(`<div class="stack">${h}</div>`);pan.scrollTop=y;UI.lock=1}
 function tourGoal(){ST.settings.newsStep=1;persist('core');UI.lock=0;closeSheet();WIZ=newWiz(true);WIZ.step=STEPS.indexOf('goal');WIZ.only=1;render();scrollTo(0,0)}
-function tourBuild(){const old=clone(ST.plan);ST.profile.mins=TOURM||ST.profile.mins;const pl=TOURPL||freshPlan();TOURPL=null;pl.id=ST.plan.id;pl.name=old.auto?'Built for you':old.name;old.id=uid();old.name=(old.name||'Plan')+' (old)';
+function tourBuild(){const old=clone(ST.plan);if(TOURM&&TOURM!=+ST.profile.mins)ST.settings.minsAt=today();ST.profile.mins=TOURM||ST.profile.mins;const pl=TOURPL||freshPlan();TOURPL=null;pl.id=ST.plan.id;pl.name=old.auto?'Built for you':old.name;old.id=uid();old.name=(old.name||'Plan')+' (old)';
  ST.shelf.unshift(old);ST.plan=pl;ST.settings.tourBuilt=1;calibrate(pl);persist('core');render();tour(3)}
 function tourDone(){const built=ST.settings.tourBuilt;delete ST.settings.newsStep;delete ST.settings.tourBuilt;persist('core');UI.lock=0;closeSheet();go(built?'plan':'today')}
 
@@ -2258,6 +2283,7 @@ const learned=[];
   // and the other way: a build-up lift done at one weight throughout goes back to straight sets
   else if(it.st=='ramp'&&ex.r&&it.sets.length>=3){const ws=it.sets.map(s=>s.w);if(Math.min(...ws)/Math.max(...ws)>=.98){it.st='straight';const pi=ST.plan.days[a.day]?.items[it.pi];if(pi&&pi.ex==it.ex)pi.st='straight'}}
   delete it.pi});
+ const pd=a.day!=null&&ST.plan.days[a.day];if(pd&&pd.n==a.n&&pd.items.length&&!DL()){const want=pd.items.reduce((n,it)=>n+it.s,0),got=pd.items.reduce((n,it,i)=>{const x=a.items.find(q=>q.pi===i);return n+(x?Math.min(it.s,x.sets.filter(q=>q.done).length):0)},0);w.fin=Math.round(got/want*100)/100}
  w.dur=sane(w.dur,w);a.items.forEach(wuSave);
  w.vol=Math.round(w.items.reduce((v,it)=>v+it.sets.reduce((x,s)=>x+s.w*s.r,0),0));
  const dl=DL(),msgs=dl?['Deload week: your weights stay the same next time.']:learned.concat(w.items.map(prog).filter(Boolean)),prs=prCheck(w);w.prs=prs.length;w.prx=[...new Set(prs.map(p=>p.ex))];if(dl)w.dl=1;
@@ -2585,7 +2611,7 @@ function finishWiz(){let WIZREB=false;const e=wizValid();if(e){WIZ.err=e;render(
  if(!ST){ST=norm({v:1,profile:p,goal:g,settings:{theme:themeMode(),news:NEWS,eng:3},plan:buildPlan(p,g),body:{weights:[{d:t,kg:p.weightKg}],meas:[]},workouts:[]})}
  else{const old=ST.profile,planKeys=['days','mins','exp'].some(k=>old[k]!=p[k])||old.equip.join()!=p.equip.join()||old.limits.join()!=p.limits.join()||(old.blocked||[]).join()!=p.blocked.join()||(old.kbs||[]).join()!=p.kbs.join()||ST.goal.type!=g.type||[ST.goal,...(ST.goal.also||[])].map(a=>a.type+(a.type=='strength'?a.ex:'')).join()!=[g,...g.also].map(a=>a.type+(a.type=='strength'?a.ex:'')).join();
   if(Math.abs(old.weightKg-p.weightKg)>.05){ST.body.weights=ST.body.weights.filter(e=>e.d!=t);ST.body.weights.push({d:t,kg:p.weightKg})}
-  ST.profile=p;if(sameGoal)Object.assign(g,{start:ST.goal.start,startDate:ST.goal.startDate});ST.goal=g;WIZREB=planKeys&&ST.plan.auto&&ST.settings.newsStep==null}
+  if(+old.mins!=+p.mins)ST.settings.minsAt=t;ST.profile=p;if(sameGoal)Object.assign(g,{start:ST.goal.start,startDate:ST.goal.startDate});ST.goal=g;WIZREB=planKeys&&ST.plan.auto&&ST.settings.newsStep==null}
  if(!sameGoal)delete ST.badges.goal;
  if(g.type=='recomp'&&+g.waist>0&&Math.abs(latestWaist()-g.waist)>.05){const m=ST.body.meas.find(x=>x.d==t);if(m)m.waist=g.waist;else{ST.body.meas.push({d:t,waist:g.waist});ST.body.meas.sort((a,b)=>a.d.localeCompare(b.d))}}
  ensureLifts();
