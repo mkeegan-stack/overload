@@ -1469,7 +1469,7 @@ const isRamp=it=>!!EX[it.ex].r&&(it.st||(it.m?'ramp':'straight'))=='ramp';
 function topRep(ex,w,a,b){if(!ex.r||!(w>0))return b;const n=stepUp(ex,w);return n?clamp(Math.ceil(30*(n/w*(1+a/30)-1)-.01),b,b+5):b}
 function targetFor(it){const ex=EX[it.ex],L=lift(it.ex),adj=L.adj||0,a=it.a+adj,w=ex.k=='band'?0:L.w,b=topRep(ex,w,a,it.b+adj),last=lastSets(it.ex);let r=a;
  const at=last?last.filter(s=>Math.abs((+s.w||0)-L.w)<.01):[];
- if(at.length)r=clamp(Math.min(...at.map(s=>s.r))+1,a,b);
+ if(at.length)r=clamp(Math.min(...at.map(s=>s.r))+(last.length>=it.s?1:0),a,b);// one more rep each time, but only after a full set of sets
  else if(ex.r&&w>0){const e=canDo(it.ex);if(e)r=clamp(Math.floor(30*(e/w-1))-3,a,Math.ceil((a+it.b+adj)/2))}
  if(!isRamp(it))return{w,r,a,b,ramp:false,sets:Array.from({length:it.s},()=>({w,r}))};
  let pat=L.pat&&L.pat.length>=2?[...L.pat]:null,lr=pat?[...(L.lr||[])]:[];
@@ -1665,8 +1665,10 @@ const demoBar=()=>DEMO?`<div class="demo"><span>You're looking at demo data. Not
 const numU=h=>h.replace(/(<b class="num[^"]*">)([^<]+?)\s(kg|lb|reps|s|min|wk|km|cm|in)(<\/b>)/g,'$1$2<small>$3</small>$4');
 document.addEventListener('focusin',e=>{const t=e.target;if(t&&t.tagName=='INPUT'&&(t.type=='number'||/decimal|numeric/.test(t.inputMode||'')))setTimeout(()=>{try{t.select()}catch(_){}},0)});
 // One-time repair of saved data when the training engine changed (January 2027): impossible durations, and targets above what recent sets support.
-function engFix(){const S=ST.settings;if((S.eng||0)>=3)return;S.eng=3;ST.workouts.forEach(w=>{const d=sane(w.dur,w);if(d!=w.dur){w.dur=d;queue('w:'+w.id)}});
- const seen=new Set();ST.plan.days.forEach(d=>d.items.forEach(it=>{const ex=EX[it.ex],L=ST.lifts[it.ex];if(!ex||!ex.r||ex.k=='band'||!L||seen.has(it.ex))return;seen.add(it.ex);const e=canDo(it.ex);if(e&&L.w>wFor(e,it.a+(L.adj||0))*1.02){L.w=Math.min(L.w,floorW(ex,wFor(e,it.b)*1.04));L.f=0;L.adj=0}}));persist('core')}
+// Lifts you haven't done yet are moved to the nearest weight you actually have, as the app learns your dumbbell and machine sizes.
+function fitNew(){const done=new Set(ST.workouts.flatMap(w=>w.items.map(i=>i.ex)));Object.entries(ST.lifts).forEach(([id,L])=>{const ex=EX[id];if(ex&&ex.r&&!ex.custom&&L.w>0&&!done.has(id)&&weights(ex.k).length)L.w=roundW(L.w,ex.k)})}
+function engFix(){const S=ST.settings,was=S.eng||0;if(was>=4)return;S.eng=4;if(was==3){fitNew();persist('core');return}ST.workouts.forEach(w=>{const d=sane(w.dur,w);if(d!=w.dur){w.dur=d;queue('w:'+w.id)}});
+ const seen=new Set();ST.plan.days.forEach(d=>d.items.forEach(it=>{const ex=EX[it.ex],L=ST.lifts[it.ex];if(!ex||!ex.r||ex.k=='band'||!L||seen.has(it.ex))return;seen.add(it.ex);const e=canDo(it.ex);if(e&&L.w>wFor(e,it.a+(L.adj||0))*1.02){L.w=Math.min(L.w,floorW(ex,wFor(e,it.b)*1.04));L.f=0;L.adj=0}}));fitNew();persist('core')}
 function restFix(){if(!ST||ST.settings.restFix)return;ST.settings.restFix=1;let n=0;[ST.plan,...ST.shelf].forEach(pl=>pl&&pl.days.forEach(d=>d.items.forEach(it=>{if(it.a>6&&it.r>120){it.r=120;n++}})));persist('core')}
 // swipe a panel down to close it: from the handle area, or anywhere once it's scrolled to the top
 (function(){let y0=0,x0=0,dy=0,on=false,t0=0,pan=null,dec=false;
@@ -1681,7 +1683,7 @@ function restFix(){if(!ST||ST.settings.restFix)return;ST.settings.restFix=1;let 
  document.addEventListener('touchend',()=>{if(!on)return;on=false;const v=dy/Math.max(1,Date.now()-t0);pan.style.transition='transform .22s ease';
   if(!UI.lock&&(dy>110||(v>.6&&dy>30))){pan.style.transform='translateY(100%)';setTimeout(()=>{closeSheet();pan.style.transform='';pan.style.transition=''},200)}
   else{pan.style.transform='';setTimeout(()=>pan.style.transition='',230)}})})();
-function render(){if(ST&&!DEMO&&!ST.settings.restFix)restFix();if(ST&&!DEMO&&!ACT&&(ST.settings.eng||0)<3)engFix();applyTheme();const app=$('#app'),nav=$('#nav');
+function render(){if(ST&&!DEMO&&!ST.settings.restFix)restFix();if(ST&&!DEMO&&!ACT&&(ST.settings.eng||0)<4)engFix();applyTheme();const app=$('#app'),nav=$('#nav');
  if(landing()){app.innerHTML=landingHTML();nav.hidden=true;$('#timer').hidden=true;document.body.classList.add('lnd');requestAnimationFrame(()=>{const p=document.querySelector('.pl-p[data-off]');if(p)p.style.strokeDashoffset=p.dataset.off});landQR();return}document.body.classList.remove('lnd');
  if(!ST&&!WIZ)WIZ=newWiz(false);
  document.body.classList.toggle('wk',VIEW=='workout'&&!!ACT&&!WIZ);
@@ -2287,7 +2289,7 @@ const learned=[];
  w.dur=sane(w.dur,w);a.items.forEach(wuSave);
  w.vol=Math.round(w.items.reduce((v,it)=>v+it.sets.reduce((x,s)=>x+s.w*s.r,0),0));
  const dl=DL(),msgs=dl?['Deload week: your weights stay the same next time.']:learned.concat(w.items.map(prog).filter(Boolean)),prs=prCheck(w);w.prs=prs.length;w.prx=[...new Set(prs.map(p=>p.ex))];if(dl)w.dl=1;
- ST.workouts.push(w);if(a.day!=null&&ST.plan.days[a.day])ST.plan.next=(a.day+1)%ST.plan.days.length;
+ ST.workouts.push(w);fitNew();if(a.day!=null&&ST.plan.days[a.day])ST.plan.next=(a.day+1)%ST.plan.days.length;
  for(const g of allG()){if(g.type=='endurance'&&!g.start){const s=cardioSeries(g.cardio,+g.km);if(s.length)g.start=Math.min(...s.map(p=>p.y))}
  if(g.type=='strength'&&!g.start){const pr=ST.prs[g.ex];if(pr)g.start=EX[g.ex].r?pr.e1:pr.mr}}
  const badges=checkBadges(d);return{w,msgs,prs,badges}}
@@ -2608,7 +2610,7 @@ function targetStep(){const g=wd().goal,rc=isRecomp(g),ex=(g.also||[]).map((a,i)
 function finishWiz(){let WIZREB=false;const e=wizValid();if(e){WIZ.err=e;render();return}
  const p=draftProfile(),g=finalGoal(wd().goal),t=today(),prevG=allG().map(clone);
  const sameGoal=ST&&ST.goal&&['type','ex','target','date','cardio','km','time','sessions','weeks','waist'].every(k=>ST.goal[k]==g[k]);
- if(!ST){ST=norm({v:1,profile:p,goal:g,settings:{theme:themeMode(),news:NEWS,eng:3},plan:buildPlan(p,g),body:{weights:[{d:t,kg:p.weightKg}],meas:[]},workouts:[]})}
+ if(!ST){ST=norm({v:1,profile:p,goal:g,settings:{theme:themeMode(),news:NEWS,eng:4},plan:buildPlan(p,g),body:{weights:[{d:t,kg:p.weightKg}],meas:[]},workouts:[]})}
  else{const old=ST.profile,planKeys=['days','mins','exp'].some(k=>old[k]!=p[k])||old.equip.join()!=p.equip.join()||old.limits.join()!=p.limits.join()||(old.blocked||[]).join()!=p.blocked.join()||(old.kbs||[]).join()!=p.kbs.join()||ST.goal.type!=g.type||[ST.goal,...(ST.goal.also||[])].map(a=>a.type+(a.type=='strength'?a.ex:'')).join()!=[g,...g.also].map(a=>a.type+(a.type=='strength'?a.ex:'')).join();
   if(Math.abs(old.weightKg-p.weightKg)>.05){ST.body.weights=ST.body.weights.filter(e=>e.d!=t);ST.body.weights.push({d:t,kg:p.weightKg})}
   if(+old.mins!=+p.mins)ST.settings.minsAt=t;ST.profile=p;if(sameGoal)Object.assign(g,{start:ST.goal.start,startDate:ST.goal.startDate});ST.goal=g;WIZREB=planKeys&&ST.plan.auto&&ST.settings.newsStep==null}
