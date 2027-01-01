@@ -1794,15 +1794,15 @@ function platesEditor(ctx){if(ctx=='p'){if(!ST.profile.plates)ST.profile.plates=
 
 // ---------- warm-up sets on main lifts (not counted towards progress or records) ----------
 // warm-ups always sit below the first working set: build-up lifts already start light, so they just get the empty bar and one easy set
-// Warm-ups are yours to edit: change, add or remove them mid-workout and that lift remembers (L.wu, as a share of the working weight).
+// Warm-ups are yours to edit: change, add or remove them mid-workout and that lift remembers (L.wu, as a share of the working weight, rounded down so a warm-up never creeps up to a heavy set).
 const wuBase=t=>t.ramp?Math.min(...t.sets.map(x=>x.w).filter(w=>w>0)):t.w;
 function warmFor(it,t){const ex=EX[it.ex],L=ST&&ST.lifts[it.ex];if(!ST||!ex||!ex.r||!(t.w>0)||!['bb','db','kb','cable'].includes(ex.k))return[];
  const W=wuBase(t),low=weights(ex.k)[0],out=[],add=(w,r)=>{w=roundW(w,ex.k);if(w>0&&w<W-.01&&!out.some(x=>Math.abs(x.w-w)<.01))out.push({w,r,done:0})};
- if(L&&L.wu){L.wu.forEach(x=>{const w=x.q?roundW(W*x.q,ex.k):low;if(w<=W+.01)out.push({w,r:x.r,done:0})});return out}
+ if(L&&L.wu){L.wu.forEach(x=>{const w=x.q?floorW(ex,W*x.q+.05):low;if(w<=W+.01)out.push({w,r:x.r,done:0})});return out}
  if(ST.settings.warm===false||!it.m)return[];
  if(ex.k=='bb'&&W>low*1.4)out.push({w:low,r:10,done:0});
  if(t.ramp){if(!out.length)add(W*.6,6)}else add(W*.7,5);return out.sort((a,b)=>a.w-b.w).slice(0,2)}
-function wuSave(it){if(!it.wue)return;const ex=EX[it.ex],W=it.t?wuBase(it.t):0,low=weights(ex.k)[0];lift(it.ex).wu=(it.wu||[]).map(x=>({q:x.w<=low+.01||!(W>0)?0:Math.round(x.w/W*100)/100,r:x.r}))}
+function wuSave(it){if(!it.wue)return;const ex=EX[it.ex],W=it.t?wuBase(it.t):0,low=weights(ex.k)[0];lift(it.ex).wu=(it.wu||[]).map(x=>({q:x.w<=low+.01||!(W>0)?0:Math.round(x.w/W*1e4)/1e4,r:x.r}))}
 function wuV(i,j,f,v){const it=ACT.items[i],s=it.wu[j];v=Math.max(0,+v||0);if(f=='w')s.w=fromU(v);else s.r=Math.round(v);it.wue=1;saveAct()}
 function wuAdd(i){const it=ACT.items[i],ex=EX[it.ex],W=it.sets[0]?it.sets[0].w:0,l=(it.wu=it.wu||[])[it.wu.length-1];
  const w=l?l.w+(W-l.w)/2:ex.k=='bb'&&W>weights('bb')[0]*1.4?weights('bb')[0]:W*.6;it.wu.push({w:Math.min(W,roundW(w,ex.k)),r:l?Math.max(3,l.r-3):ex.k=='bb'?10:8,done:0});it.wue=1;saveAct();render()}
