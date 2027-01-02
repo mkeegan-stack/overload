@@ -1464,6 +1464,8 @@ function calibrate(pl){const seen=new Set();pl.days.forEach(d=>[...d.items].sort
 // Set styles: 'straight' = same weight every set; 'ramp' = build up to a top set (e.g. 60, 80, 80, 90).
 // Ramps follow the shape you actually lift: each session's weights and reps are saved as a pattern relative to your top set.
 const R0={recomp:.65,strength:.6,muscle:.65,general:.65,fatloss:.7,endurance:.75};
+// A build-up means the weight never drops from set to set. Trying a heavier set and backing off again isn't one.
+const rising=ws=>ws.every((w,i)=>!i||w>=ws[i-1]-.01);
 const isRamp=it=>!!EX[it.ex].r&&(it.st||(it.m?'ramp':'straight'))=='ramp';
 // Top of the rep range. When the next weight up is a big jump, you need more reps first or you'd land below the range.
 function topRep(ex,w,a,b){if(!ex.r||!(w>0))return b;const n=stepUp(ex,w);return n?clamp(Math.ceil(30*(n/w*(1+a/30)-1)-.01),b,b+5):b}
@@ -1481,7 +1483,7 @@ function targetFor(it){const ex=EX[it.ex],L=lift(it.ex),adj=L.adj||0,a=it.a+adj,
 function prog(it){const ex=EX[it.ex],L=lift(it.ex),sets=it.sets;if(!sets.length)return null;
  const adj=L.adj||0,a=it.a+adj,b=it.b+adj,top=Math.max(...sets.map(s=>s.w)),unit=ex.t?'sec':'reps',ramp=it.st=='ramp',n=ex.n,easyE=it.eff=='e',hard=it.eff=='h';
  const enough=Math.min(it.s,Math.max(2,it.s-1));
- if(ramp&&ex.r&&top>0&&sets.length>=Math.max(2,it.s)){L.pat=sets.map(s=>Math.round(s.w/top*100)/100);L.lr=sets.map(s=>s.r)}
+ if(ramp&&ex.r&&top>0&&sets.length>=Math.max(2,it.s)&&rising(sets.map(s=>s.w))){L.pat=sets.map(s=>Math.round(s.w/top*100)/100);L.lr=sets.map(s=>s.r)}
  const hold=msg=>{if(hard&&!L.hh){L.hh=1;L.f=0;return msg}L.hh=0;return null};
  // bodyweight, bands and holds: the rep range moves instead of the weight
  if(!ex.r||ex.k=='band'){if(top>L.w)L.w=top;
@@ -1667,7 +1669,11 @@ document.addEventListener('focusin',e=>{const t=e.target;if(t&&t.tagName=='INPUT
 // One-time repair of saved data when the training engine changed (January 2027): impossible durations, and targets above what recent sets support.
 // Lifts you haven't done yet are moved to the nearest weight you actually have, as the app learns your dumbbell and machine sizes.
 function fitNew(){const done=new Set(ST.workouts.flatMap(w=>w.items.map(i=>i.ex)));Object.entries(ST.lifts).forEach(([id,L])=>{const ex=EX[id];if(ex&&ex.r&&!ex.custom&&L.w>0&&!done.has(id)&&weights(ex.k).length)L.w=roundW(L.w,ex.k)})}
-function engFix(){const S=ST.settings,was=S.eng||0;if(was>=4)return;S.eng=4;if(was==3){fitNew();persist('core');return}ST.workouts.forEach(w=>{const d=sane(w.dur,w);if(d!=w.dur){w.dur=d;queue('w:'+w.id)}});
+function engFix(){const S=ST.settings,was=S.eng||0;if(was>=5)return;S.eng=5;
+ // build-ups learned from a session where the weight went up and came back down (January 2027)
+ [ST.plan,...ST.shelf].forEach(pl=>pl.days.forEach(d=>d.items.forEach(it=>{const L=ST.lifts[it.ex];if(it.st=='ramp'&&L&&L.pat&&!rising(L.pat)){if(it.m)it.st='straight';else delete it.st}})));
+ Object.values(ST.lifts).forEach(L=>{if(L.pat&&!rising(L.pat)){delete L.pat;delete L.lr}});
+ if(was>=3){if(was==3)fitNew();persist('core');return}ST.workouts.forEach(w=>{const d=sane(w.dur,w);if(d!=w.dur){w.dur=d;queue('w:'+w.id)}});
  const seen=new Set();ST.plan.days.forEach(d=>d.items.forEach(it=>{const ex=EX[it.ex],L=ST.lifts[it.ex];if(!ex||!ex.r||ex.k=='band'||!L||seen.has(it.ex))return;seen.add(it.ex);const e=canDo(it.ex);if(e&&L.w>wFor(e,it.a+(L.adj||0))*1.02){L.w=Math.min(L.w,floorW(ex,wFor(e,it.b)*1.04));L.f=0;L.adj=0}}));fitNew();persist('core')}
 function restFix(){if(!ST||ST.settings.restFix)return;ST.settings.restFix=1;let n=0;[ST.plan,...ST.shelf].forEach(pl=>pl&&pl.days.forEach(d=>d.items.forEach(it=>{if(it.a>6&&it.r>120){it.r=120;n++}})));persist('core')}
 // swipe a panel down to close it: from the handle area, or anywhere once it's scrolled to the top
@@ -1683,7 +1689,7 @@ function restFix(){if(!ST||ST.settings.restFix)return;ST.settings.restFix=1;let 
  document.addEventListener('touchend',()=>{if(!on)return;on=false;const v=dy/Math.max(1,Date.now()-t0);pan.style.transition='transform .22s ease';
   if(!UI.lock&&(dy>110||(v>.6&&dy>30))){pan.style.transform='translateY(100%)';setTimeout(()=>{closeSheet();pan.style.transform='';pan.style.transition=''},200)}
   else{pan.style.transform='';setTimeout(()=>pan.style.transition='',230)}})})();
-function render(){if(ST&&!DEMO&&!ST.settings.restFix)restFix();if(ST&&!DEMO&&!ACT&&(ST.settings.eng||0)<4)engFix();applyTheme();const app=$('#app'),nav=$('#nav');
+function render(){if(ST&&!DEMO&&!ST.settings.restFix)restFix();if(ST&&!DEMO&&!ACT&&(ST.settings.eng||0)<5)engFix();applyTheme();const app=$('#app'),nav=$('#nav');
  if(landing()){app.innerHTML=landingHTML();nav.hidden=true;$('#timer').hidden=true;document.body.classList.add('lnd');requestAnimationFrame(()=>{const p=document.querySelector('.pl-p[data-off]');if(p)p.style.strokeDashoffset=p.dataset.off});landQR();return}document.body.classList.remove('lnd');
  if(!ST&&!WIZ)WIZ=newWiz(false);
  document.body.classList.toggle('wk',VIEW=='workout'&&!!ACT&&!WIZ);
@@ -2281,7 +2287,7 @@ function finalize(a,o={}){const now=Date.now(),idle=!o.end&&a.last&&now-a.last>3
   cardio:a.cardio&&a.cardio.done&&+a.cardio.min>0?[{type:a.cardio.type,min:+a.cardio.min,km:+a.cardio.km||0}]:[]};
 const learned=[];
  w.items.forEach(it=>{const ex=EX[it.ex];if(it.st=='straight'&&ex.r&&it.sets.length>=3){const ws=it.sets.map(s=>s.w),mx=Math.max(...ws);
-  if(mx>0&&Math.min(...ws)/mx<.85){it.st='ramp';const pi=ST.plan.days[a.day]?.items[it.pi];if(pi&&pi.ex==it.ex){pi.st='ramp';learned.push(`${ex.n} now builds up to a top set, like you did today`)}}}
+  if(mx>0&&Math.min(...ws)/mx<.85&&rising(ws)&&it.sets[it.sets.length-1].r>=it.a){it.st='ramp';const pi=ST.plan.days[a.day]?.items[it.pi];if(pi&&pi.ex==it.ex){pi.st='ramp';learned.push(`${ex.n} now builds up to a top set, like you did today`)}}}
   // and the other way: a build-up lift done at one weight throughout goes back to straight sets
   else if(it.st=='ramp'&&ex.r&&it.sets.length>=3){const ws=it.sets.map(s=>s.w);if(Math.min(...ws)/Math.max(...ws)>=.98){it.st='straight';const pi=ST.plan.days[a.day]?.items[it.pi];if(pi&&pi.ex==it.ex)pi.st='straight'}}
   delete it.pi});
@@ -2610,7 +2616,7 @@ function targetStep(){const g=wd().goal,rc=isRecomp(g),ex=(g.also||[]).map((a,i)
 function finishWiz(){let WIZREB=false;const e=wizValid();if(e){WIZ.err=e;render();return}
  const p=draftProfile(),g=finalGoal(wd().goal),t=today(),prevG=allG().map(clone);
  const sameGoal=ST&&ST.goal&&['type','ex','target','date','cardio','km','time','sessions','weeks','waist'].every(k=>ST.goal[k]==g[k]);
- if(!ST){ST=norm({v:1,profile:p,goal:g,settings:{theme:themeMode(),news:NEWS,eng:4},plan:buildPlan(p,g),body:{weights:[{d:t,kg:p.weightKg}],meas:[]},workouts:[]})}
+ if(!ST){ST=norm({v:1,profile:p,goal:g,settings:{theme:themeMode(),news:NEWS,eng:5},plan:buildPlan(p,g),body:{weights:[{d:t,kg:p.weightKg}],meas:[]},workouts:[]})}
  else{const old=ST.profile,planKeys=['days','mins','exp'].some(k=>old[k]!=p[k])||old.equip.join()!=p.equip.join()||old.limits.join()!=p.limits.join()||(old.blocked||[]).join()!=p.blocked.join()||(old.kbs||[]).join()!=p.kbs.join()||ST.goal.type!=g.type||[ST.goal,...(ST.goal.also||[])].map(a=>a.type+(a.type=='strength'?a.ex:'')).join()!=[g,...g.also].map(a=>a.type+(a.type=='strength'?a.ex:'')).join();
   if(Math.abs(old.weightKg-p.weightKg)>.05){ST.body.weights=ST.body.weights.filter(e=>e.d!=t);ST.body.weights.push({d:t,kg:p.weightKg})}
   if(+old.mins!=+p.mins)ST.settings.minsAt=t;ST.profile=p;if(sameGoal)Object.assign(g,{start:ST.goal.start,startDate:ST.goal.startDate});ST.goal=g;WIZREB=planKeys&&ST.plan.auto&&ST.settings.newsStep==null}
